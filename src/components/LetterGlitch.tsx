@@ -51,7 +51,7 @@ const LetterGlitch = ({
   const maskStrengthRef = useRef(0);
   const heroOpacityRef = useRef(0);
 
-  const columns = useRef<{
+  const rows = useRef<{
     chars: {
       char: string;
       color: string;
@@ -61,7 +61,7 @@ const LetterGlitch = ({
       disperseSpeed: number;  // 打散速度
       disperseThreshold: number; // 何時開始打散 (0-1)
     }[];
-    scrollY: number;
+    scrollX: number;
     speed: number;
   }[]>([]);
 
@@ -137,14 +137,14 @@ const LetterGlitch = ({
     img.src = heroImage;
   }, [heroImage, heroOffsetX, heroOffsetY, heroScale]);
 
-  const initializeColumns = (width: number, height: number) => {
-    const numCols = Math.ceil(width / charWidth);
-    const numRows = Math.ceil(height / charHeight) + 2;
+  const initializeRows = (width: number, height: number) => {
+    const numCols = Math.ceil(width / charWidth) + 2;
+    const numRows = Math.ceil(height / charHeight);
 
     gridInfo.current = { numCols, numRows, width, height };
 
-    columns.current = Array.from({ length: numCols }, () => ({
-      chars: Array.from({ length: numRows }, () => ({
+    rows.current = Array.from({ length: numRows }, () => ({
+      chars: Array.from({ length: numCols }, () => ({
         char: getRandomChar(),
         color: getRandomColor(),
         targetColor: getRandomColor(),
@@ -153,7 +153,7 @@ const LetterGlitch = ({
         disperseSpeed: 50 + Math.random() * 150, // 隨機速度
         disperseThreshold: Math.random() * 0.5 // 在進度 0-0.5 之間開始打散
       })),
-      scrollY: Math.random() * charHeight * numRows,
+      scrollX: Math.random() * charWidth * numCols,
       speed: 0.9 + Math.random() * 0.2
     }));
   };
@@ -176,7 +176,7 @@ const LetterGlitch = ({
       context.current.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    initializeColumns(rect.width, rect.height);
+    initializeRows(rect.width, rect.height);
   };
 
   const isInMask = (x: number, y: number): number => {
@@ -190,9 +190,9 @@ const LetterGlitch = ({
   };
 
   const drawFrame = () => {
-    if (!context.current || columns.current.length === 0) return;
+    if (!context.current || rows.current.length === 0) return;
     const ctx = context.current;
-    const { width, height, numRows } = gridInfo.current;
+    const { width, height, numCols } = gridInfo.current;
 
     ctx.clearRect(0, 0, width, height);
 
@@ -211,18 +211,18 @@ const LetterGlitch = ({
     ctx.font = `${scaledFontSize}px monospace`;
     ctx.textBaseline = 'top';
 
-    const totalHeight = numRows * charHeight;
+    const totalWidth = numCols * charWidth;
     const currentMaskStrength = maskStrengthRef.current;
     const currentHeroOpacity = heroOpacityRef.current;
 
-    columns.current.forEach((column, colIndex) => {
-      const baseX = colIndex * charWidth;
+    rows.current.forEach((row, rowIndex) => {
+      const baseY = rowIndex * charHeight;
 
-      column.chars.forEach((charObj, rowIndex) => {
-        let baseY = rowIndex * charHeight - column.scrollY;
-        baseY = ((baseY % totalHeight) + totalHeight) % totalHeight - charHeight;
+      row.chars.forEach((charObj, colIndex) => {
+        let baseX = colIndex * charWidth - row.scrollX;
+        baseX = ((baseX % totalWidth) + totalWidth) % totalWidth - charWidth;
 
-        if (baseY > -charHeight && baseY < height) {
+        if (baseX > -charWidth && baseX < width) {
           // 計算這個字符是否在 SVG 輪廓內
           const inMask = isInMask(baseX + charWidth / 2, baseY + charHeight / 2);
 
@@ -252,7 +252,7 @@ const LetterGlitch = ({
           const drawX = zoomCenterX + (charX - zoomCenterX) * currentScale;
           const drawY = zoomCenterY + (charY - zoomCenterY) * currentScale;
 
-          if (alpha > 0.01 && drawY > -scaledCharHeight && drawY < height + scaledCharHeight) {
+          if (alpha > 0.01 && drawX > -scaledCharWidth && drawX < width + scaledCharWidth) {
             ctx.globalAlpha = alpha;
             ctx.fillStyle = charObj.color;
             ctx.fillText(charObj.char, drawX, drawY);
@@ -276,31 +276,31 @@ const LetterGlitch = ({
   };
 
   const updateScroll = () => {
-    const { numRows } = gridInfo.current;
-    const totalHeight = numRows * charHeight;
+    const { numCols } = gridInfo.current;
+    const totalWidth = numCols * charWidth;
     const baseSpeed = (100 - scrollSpeed) / 10;
 
-    columns.current.forEach((column) => {
-      column.scrollY += column.speed * baseSpeed;
-      if (column.scrollY >= totalHeight) {
-        column.scrollY = column.scrollY % totalHeight;
+    rows.current.forEach((row) => {
+      row.scrollX += row.speed * baseSpeed;
+      if (row.scrollX >= totalWidth) {
+        row.scrollX = row.scrollX % totalWidth;
       }
     });
   };
 
   const updateGlitch = () => {
-    if (columns.current.length === 0) return;
+    if (rows.current.length === 0) return;
 
-    const totalChars = columns.current.reduce((sum, col) => sum + col.chars.length, 0);
+    const totalChars = rows.current.reduce((sum, row) => sum + row.chars.length, 0);
     const updateCount = Math.max(1, Math.floor(totalChars * 0.02));
 
     for (let i = 0; i < updateCount; i++) {
-      const colIndex = Math.floor(Math.random() * columns.current.length);
-      const column = columns.current[colIndex];
-      if (!column || column.chars.length === 0) continue;
+      const rowIndex = Math.floor(Math.random() * rows.current.length);
+      const row = rows.current[rowIndex];
+      if (!row || row.chars.length === 0) continue;
 
-      const charIndex = Math.floor(Math.random() * column.chars.length);
-      const charObj = column.chars[charIndex];
+      const charIndex = Math.floor(Math.random() * row.chars.length);
+      const charObj = row.chars[charIndex];
       if (!charObj) continue;
 
       charObj.char = getRandomChar();
@@ -320,8 +320,8 @@ const LetterGlitch = ({
   };
 
   const handleSmoothTransitions = () => {
-    columns.current.forEach((column) => {
-      column.chars.forEach((charObj) => {
+    rows.current.forEach((row) => {
+      row.chars.forEach((charObj) => {
         if (charObj.colorProgress < 1) {
           charObj.colorProgress += 0.05;
           if (charObj.colorProgress > 1) charObj.colorProgress = 1;
